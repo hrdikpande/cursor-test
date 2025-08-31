@@ -1,0 +1,78 @@
+version: "3.9"
+services:
+	backend:
+		build: ./backend
+		container_name: rag-backend
+		restart: unless-stopped
+		env_file:
+			- ./backend/.env
+		ports:
+			- "8000:8000"
+		volumes:
+			- ./backend/app:/app/app
+			- ./storage/chroma:/app/storage/chroma
+		depends_on:
+			- redis
+			- postgres
+			- ollama
+
+	worker:
+		build: ./backend
+		container_name: rag-worker
+		restart: unless-stopped
+		command: ["celery", "-A", "app.celery_app.celery_app", "worker", "-l", "info"]
+		env_file:
+			- ./backend/.env
+		depends_on:
+			- redis
+			- postgres
+
+	redis:
+		image: redis:7-alpine
+		container_name: rag-redis
+		restart: unless-stopped
+		ports:
+			- "6379:6379"
+
+	postgres:
+		image: postgres:16-alpine
+		container_name: rag-postgres
+		restart: unless-stopped
+		environment:
+			POSTGRES_USER: rag
+			POSTGRES_PASSWORD: rag
+			POSTGRES_DB: rag
+		ports:
+			- "5432:5432"
+		volumes:
+			- pgdata:/var/lib/postgresql/data
+
+	mongo:
+		image: mongo:7
+		container_name: rag-mongo
+		restart: unless-stopped
+		ports:
+			- "27017:27017"
+
+	ollama:
+		image: ollama/ollama:latest
+		container_name: rag-ollama
+		restart: unless-stopped
+		ports:
+			- "11434:11434"
+		volumes:
+			- ollama:/root/.ollama
+
+	frontend:
+		build: ./frontend
+		container_name: rag-frontend
+		restart: unless-stopped
+		ports:
+			- "5173:80"
+		environment:
+			- VITE_API_BASE=http://localhost:8000
+
+volumes:
+	pgdata:
+	ollama:
+
