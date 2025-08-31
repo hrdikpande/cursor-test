@@ -11,6 +11,18 @@ class SRA_REST {
                 'query' => [ 'required' => true, 'type' => 'string' ],
             ],
         ]);
+
+        // Preflight handler to satisfy browser CORS checks
+        register_rest_route('sra/v1', '/ask', [
+            'methods' => 'OPTIONS',
+            'callback' => function() {
+                return new WP_REST_Response(null, 204);
+            },
+            'permission_callback' => '__return_true',
+        ]);
+
+        // Ensure CORS headers are sent for our namespace
+        add_filter('rest_pre_serve_request', [__CLASS__, 'cors_headers'], 0, 4);
     }
 
     public static function handle_ask(WP_REST_Request $request) {
@@ -93,6 +105,32 @@ class SRA_REST {
             $answer = trim($data['choices'][0]['message']['content']);
         }
         return ['answer' => $answer];
+    }
+
+    public static function cors_headers($served, $result, $request, $server) {
+        if (!($request instanceof WP_REST_Request)) {
+            return $served;
+        }
+        $route = $request->get_route();
+        // Only apply to this plugin's namespace
+        if (strpos($route, '/sra/v1') === false) {
+            return $served;
+        }
+        $origin = function_exists('get_http_origin') ? get_http_origin() : (isset($_SERVER['HTTP_ORIGIN']) ? $_SERVER['HTTP_ORIGIN'] : '');
+        if ($origin) {
+            header('Access-Control-Allow-Origin: ' . esc_url_raw($origin));
+            header('Vary: Origin');
+        } else {
+            header('Access-Control-Allow-Origin: *');
+        }
+        header('Access-Control-Allow-Methods: POST, OPTIONS');
+        header('Access-Control-Allow-Headers: Content-Type, Authorization');
+        header('Access-Control-Max-Age: 600');
+        if ($request->get_method() === 'OPTIONS') {
+            status_header(204);
+            return true;
+        }
+        return $served;
     }
 }
 
